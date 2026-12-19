@@ -1,5 +1,12 @@
 # 验证记录
 
+## v0.8.0 发布验证（2026-12-19）
+
+- [预览版 v0.8.0](https://github.com/SanjiFlip/codex-auth-manager/releases/tag/v0.8.0) 对应提交 [82c1f1f](https://github.com/SanjiFlip/codex-auth-manager/commit/82c1f1facb0267944ccc44a14e8bcdd04af7d875)。首次运行时 GitHub 不再提供 macOS 14 arm64 构建环境，改用 macOS 15 arm64 后，[Windows、Apple Silicon 与 Intel 检查](https://github.com/SanjiFlip/codex-auth-manager/actions/runs/50450671165) 全部通过。应用仍以 macOS 14 为最低系统版本。
+- [发布任务](https://github.com/SanjiFlip/codex-auth-manager/actions/runs/50451259227) 完成 Windows 构建、实际 EXE 与 IPC 测试、Antigravity 界面及原生组件检查。Windows 解包目录和两个 Mac ZIP 各比对 93 个源文件与说明文件，并核对应用版本和运行时元数据。
+- Windows 本机隔离测试中，主窗口覆盖 9 页和 3 种窗口尺寸，Antigravity 另测 Windows / WSL 模拟环境。悬浮窗覆盖 300、360、620 像素宽度。托盘测试最小化主窗口后触发 Electron 右键事件，验证账号选择、取消重启、模拟切换、窗口恢复、主题联动、置顶、缩放和贴边。原生组件自测 23 项通过，未写入真实 Antigravity 凭据。
+- 发布后核对标签、5 个文件名、上传完成状态与 README 链接。匿名请求每个公开下载地址的前 1024 字节，均返回 HTTP 206 和 1024 字节。该检查验证链接可用性，未逐个安装 EXE 或 DMG，未进行真实账号在线登录切换验收。
+
 ## v0.7.0 发布验证（2026-10-26）
 
 - [v0.7.0 Release](https://github.com/SanjiFlip/codex-auth-manager/releases/tag/v0.7.0) 已发布，延续预览版状态。Windows x64 安装程序与 macOS arm64 / x64 的 DMG、ZIP 共五个产物上传完成；版本标签对应源码提交 `e342693`。
