@@ -6,7 +6,7 @@ function createAntigravity({platform=process.platform,spawnProcess=spawn,report=
   return async function execute(input={}){
     if(platform!=='win32')return {supported:false,accounts:[],backups:[],warning:'Antigravity 账号切换目前仅支持 Windows。'};
     if(!input||!['state','save','rename','remove','switch','restore','open','configure'].includes(input.action))throw Error('无效的 Antigravity 操作。');
-    for(const key of ['id','name','executable'])if(input[key]!==undefined&&(typeof input[key]!=='string'||input[key].length>2048))throw Error('无效的操作参数。');
+    for(const key of ['id','name','executable','runtime'])if(input[key]!==undefined&&(typeof input[key]!=='string'||input[key].length>2048))throw Error('无效的操作参数。');
     if(input.forceClose!==undefined&&typeof input.forceClose!=='boolean')throw Error('无效的操作参数。');
     if(busy)throw Error('Antigravity 操作正在执行，请稍候。');
     busy=true;
@@ -44,7 +44,7 @@ function createAntigravity({platform=process.platform,spawnProcess=spawn,report=
         if(!result.ok)return reject(Error(result.error||'Antigravity 操作失败。'));
         resolve(result.data);
       });
-      child.stdin.end(JSON.stringify({action:input.action,id:input.id,name:input.name,executable:input.executable,forceClose:input.forceClose===true})+'\n');
+      child.stdin.end(JSON.stringify({action:input.action,id:input.id,name:input.name,executable:input.executable,runtime:input.runtime,forceClose:input.forceClose===true})+'\n');
     })}finally{busy=false}
   };
 }

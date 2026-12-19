@@ -123,6 +123,61 @@ namespace AntigravitySwitcher
                 Assert(!e.Vault.Pending && e.Vault.Get(b.Id).Credential.SameAs(before), "Successful switch lost latest source or journal");
                 Assert(string.Join(",", phases) == "saving,writing,starting", "Progress phases out of order");
             });
+            run("Restart does not confirm a reverted or missing local identity", delegate(SwitchEngine e, MemoryCredentialStore s)
+            {
+                var before = s.Read();
+                s.Value = Fixture("B", "b@example.com", "refresh-B");
+                var target = e.SaveCurrent("B");
+                s.Value = before;
+                e.Switch(target.Id, delegate { s.Value = before; }, null, null);
+                Assert(Bridge.RestartPhase(target.Identity.Key, e.Current()) == "identity_unconfirmed", "Reverted identity accepted");
+                s.Value = null;
+                Assert(Bridge.RestartPhase(target.Identity.Key, e.Current()) == "identity_unconfirmed", "Missing identity accepted");
+                s.Value = Fixture("B", "b@example.com", "refresh-B-rotated");
+                Assert(Bridge.RestartPhase(target.Identity.Key, e.Current()) == "restarted", "Same identity rejected after normal refresh");
+            });
+            run("Restart follows the selected runtime without changing the default startup", delegate(SwitchEngine e, MemoryCredentialStore s)
+            {
+                string state = Path.Combine(e.Vault.Root, "wsl_state.json");
+                Assert(AntigravityApp.DefaultWslDistro(null, state) == null, "Missing WSL state changed local default");
+                Assert(AntigravityApp.DefaultWslDistro("Ubuntu", state) == "Ubuntu", "Environment WSL preference missed");
+                Directory.CreateDirectory(e.Vault.Root);
+                File.WriteAllText(state, Json.Stringify(new { distro = "Ubuntu" }));
+                Assert(AntigravityApp.DefaultWslDistro(null, state) == "Ubuntu", "Persisted WSL preference missed");
+                string exe = Path.Combine(e.Vault.Root, "Antigravity.exe");
+                Assert(AntigravityApp.LaunchInfo(exe, null).Arguments == "\"--wsl-distro=\"", "Windows launch does not override WSL");
+                var target = e.SaveCurrent("A");
+                s.Value = Fixture("B", "b@example.com", "refresh-B");
+                e.Switch(target.Id, delegate
+                {
+                    Assert(s.Value.SameAs(target.Credential), "Restart did not see target Windows credential");
+                    Assert(AntigravityApp.LaunchInfo(exe, "Ubuntu Test").Arguments == "\"--wsl-distro=Ubuntu Test\"", "WSL launch lost its distribution");
+                }, null, null);
+                Assert(AntigravityApp.DefaultWslDistro(null, state) == "Ubuntu", "Switch changed the persisted WSL preference");
+            });
+            run("WSL unified profile survives refresh and stays in its own vault", delegate(SwitchEngine e, MemoryCredentialStore s)
+            {
+                var windows = e.SaveCurrent("Work");
+                var store = new MemoryCredentialStore();
+                var wsl = new SwitchEngine(new Vault(Path.Combine(e.Vault.Root, "wsl-fixture")), store, delegate { });
+                Func<string, string, Credential> fixture = (email, refresh) => new Credential
+                {
+                    StorageFormat = WslCredentialStore.UnifiedFileFormat,
+                    Blob = Encoding.UTF8.GetBytes(Json.Stringify(new { token = new { refresh_token = refresh }, unified = true, id_token_email = email }))
+                };
+                store.Value = fixture("work@example.com", "refresh-work");
+                var work = wsl.SaveCurrent("Work");
+                store.Value = fixture("personal@example.com", "refresh-personal");
+                var personal = wsl.SaveCurrent("Personal");
+                store.Value = fixture("PERSONAL@example.com", "rotated");
+                var before = store.Read();
+                wsl.Switch(work.Id);
+                Assert(wsl.Current().Key == work.Identity.Key, "WSL account did not change");
+                Assert(wsl.Vault.Get(personal.Id).Credential.SameAs(before), "Refreshed WSL source was lost");
+                wsl.Restore(wsl.Vault.Backups().Single());
+                Assert(store.Value.SameAs(before) && e.Vault.Get(windows.Id).Credential.SameAs(s.Value),
+                    "WSL restore did not preserve its own account and the Windows account");
+            });
             run("Failed startup stop keeps target and recoverable journal", delegate(SwitchEngine e, MemoryCredentialStore s)
             {
                 var a = e.SaveCurrent("A"); s.Value = Fixture("B", "b@example.com", "refresh-B"); var before = s.Read();
@@ -137,6 +192,14 @@ namespace AntigravitySwitcher
                 Assert(!AntigravityApp.RelatedRuntime(@"C:\Other\language_server.exe", "other.js", installation), "Unrelated language server marked busy");
                 Assert(AntigravityApp.RelatedRuntime(@"C:\Apps\CustomAG\resources\bin\language_server.exe", null, installation), "Custom install server missed");
                 Assert(AntigravityApp.RelatedRuntime(@"C:\Node\node.exe", @"node C:\tools\antigravity\cli.js", installation), "Shared CLI missed");
+                Assert(AntigravityApp.RelatedRuntime(@"C:\Node\node.exe",
+                    "node --enable-source-maps \"C:\\Program Files\\antigravity-cli\\cli.js\"", installation), "Quoted CLI entry missed");
+                Assert(!AntigravityApp.RelatedRuntime(@"C:\Node\node.exe",
+                    "node C:\\tool\\live-runtime\\cli.js --session \"C:\\Users\\test\\.gemini\\antigravity\\session.json\"", installation),
+                    "Unrelated Node command with an Antigravity data path marked busy");
+                Assert(!AntigravityApp.RelatedRuntime(@"C:\Other\language_server.exe",
+                    @"language_server --workspace C:\Users\test\.gemini\antigravity\project", installation),
+                    "Unrelated language server with an Antigravity data path marked busy");
             });
             run("Failed rollback retains journal and recover restores it", delegate(SwitchEngine e, MemoryCredentialStore s)
             {

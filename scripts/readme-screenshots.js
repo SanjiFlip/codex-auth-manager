@@ -6,7 +6,7 @@ async (page) => {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.setViewportSize({width:1380,height:1180});
-  await page.getByRole('heading',{name:'Codex',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Codex 账号',exact:true}).waitFor();
   await page.locator('.account-card').last().waitFor();
   if (await page.evaluate(() => Boolean(window.codexAuth))) throw Error('Screenshots require isolated browser demo');
   const capture = async name => {
@@ -42,8 +42,8 @@ async (page) => {
   await page.getByRole('button',{name:'确认切换',exact:true}).click();
   await page.locator('#session').filter({hasText:'62%'}).waitFor();
   await page.locator('#message').waitFor({state:'hidden'});
-  await capture('meter-plus');
   await page.getByRole('button',{name:'切换主题'}).click();
+  await capture('meter-plus');
   await page.getByRole('button',{name:'选择账号',exact:true}).click();
   await capture('meter-picker');
   console.log('Captured eight README images using synthetic demo data.');

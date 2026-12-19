@@ -25,6 +25,7 @@ namespace AntigravitySwitcher
         public string TargetAlias { get; set; }
         public byte[] Blob { get; set; }
         public CredentialAttribute[] Attributes { get; set; }
+        public uint StorageFormat { get; set; }
 
         public bool SameAs(Credential other)
         {
@@ -109,6 +110,7 @@ namespace AntigravitySwitcher
 
         public void Write(Credential credential)
         {
+            if (credential.StorageFormat != 0) throw new InvalidOperationException("账号快照与 Windows 登录格式不匹配。");
             var allocations = new List<KeyValuePair<IntPtr, int>>();
             IntPtr attrs = IntPtr.Zero;
             int builtAttributes = 0;
@@ -193,6 +195,16 @@ namespace AntigravitySwitcher
                         if (claims.TryGetValue("sub", out value)) subject = value as string;
                         if (claims.TryGetValue("email", out value)) email = value as string;
                     }
+                }
+                if (credential.StorageFormat == WslCredentialStore.UnifiedFileFormat)
+                {
+                    object unified, emailClaim;
+                    if (!root.TryGetValue("unified", out unified) || !object.Equals(unified, true) ||
+                        !root.TryGetValue("id_token_email", out emailClaim) || !(emailClaim is string))
+                        throw new FormatException();
+                    email = ((string)emailClaim).Trim();
+                    if (email.IndexOf('@') <= 0 || email.Length > 254 || email.Any(char.IsControl)) throw new FormatException();
+                    subject = "wsl-unified:" + email.ToLowerInvariant();
                 }
                 if (string.IsNullOrWhiteSpace(subject)) throw new FormatException();
                 using (var sha = SHA256.Create())

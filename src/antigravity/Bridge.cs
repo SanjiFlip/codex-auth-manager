@@ -14,6 +14,7 @@ namespace AntigravitySwitcher
         public string name { get; set; }
         public string executable { get; set; }
         public bool forceClose { get; set; }
+        public string runtime { get; set; }
     }
     public static class Bridge
     {
@@ -46,12 +47,27 @@ namespace AntigravitySwitcher
         }
         private static object Execute(Request r)
         {
-            var vault = new Vault(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AntigravityAccountSwitcher"));
-            string settings = Path.Combine(vault.Root, "settings.agvault");
-            string exe = File.Exists(settings) ? vault.Read<AppSettings>(settings).Executable : AntigravityApp.Detect();
-            var engine = new SwitchEngine(vault, new WindowsCredentialStore(WindowsCredentialStore.AntigravityTarget), delegate { AntigravityApp.RequireIdle(exe); });
+            var windowsVault = new Vault(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AntigravityAccountSwitcher"));
+            string settings = Path.Combine(windowsVault.Root, "settings.agvault");
+            string exe = File.Exists(settings) ? windowsVault.Read<AppSettings>(settings).Executable : AntigravityApp.Detect();
+            string defaultDistro = AntigravityApp.DefaultWslDistro(Environment.GetEnvironmentVariable("ANTIGRAVITY_WSL_DISTRO"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Antigravity", "wsl_state.json"));
+            var distributions = AntigravityApp.WslDistributions();
+            string defaultRuntime = distributions.FirstOrDefault(pair =>
+                pair.Value.Equals(defaultDistro, StringComparison.OrdinalIgnoreCase)).Key ?? "windows";
+            string runtime = r.runtime ?? (r.action == "state" ? defaultRuntime : "windows");
+            string distro = null;
+            if (runtime != "windows" && !distributions.TryGetValue(runtime, out distro))
+                throw new InvalidOperationException("找不到选中的 WSL 发行版，请刷新运行环境。");
+            var wslStore = distro == null ? null : new WslCredentialStore(Guid.ParseExact(runtime, "N"));
+            var vault = distro == null ? windowsVault : new Vault(Path.Combine(windowsVault.Root, "wsl", runtime));
+            var engine = new SwitchEngine(vault, wslStore == null
+                ? (ICredentialStore)new WindowsCredentialStore(WindowsCredentialStore.AntigravityTarget) : wslStore,
+                delegate { AntigravityApp.RequireIdle(exe, includeClients: wslStore == null); if (wslStore != null) wslStore.RequireIdle(); });
+            string runtimeLabel = distro == null ? "Windows" : "WSL";
             string message = "";
             object switchStatus = null;
+            string requestedIdentity = null;
             switch (r.action)
             {
                 case "state": break;
@@ -61,48 +77,64 @@ namespace AntigravitySwitcher
                 case "configure":
                     AntigravityApp.Validate(r.executable);
                     exe = r.executable;
-                    vault.Write(settings, new AppSettings { Executable = exe });
+                    windowsVault.Write(settings, new AppSettings { Executable = exe });
                     break;
                 case "open":
                     if (vault.Pending) throw new InvalidOperationException("请先恢复中断的切换。");
-                    AntigravityApp.Launch(exe); break;
+                    if (r.forceClose) AntigravityApp.RequestClose(exe, true, includeClients: false);
+                    else AntigravityApp.RequireIdle(exe, includeClients: false);
+                    AntigravityApp.Launch(exe, distro); break;
                 case "switch":
                     // Validate target before requesting application shutdown.
                     Progress("checking");
-                    vault.Get(r.id);
+                    requestedIdentity = vault.Get(r.id).Identity.Key;
                     if (vault.Pending) throw new InvalidOperationException("请先恢复中断的切换。");
+                    if (r.runtime == null && defaultRuntime != "windows")
+                        throw new InvalidOperationException("Antigravity 默认启动到 WSL。请选择账号所在的运行环境后再切换。");
                     AntigravityApp.Validate(exe);
                     Progress("closing");
-                    AntigravityApp.RequestClose(exe, r.forceClose);
-                    engine.Switch(r.id, delegate { AntigravityApp.Launch(exe); },
-                        delegate { AntigravityApp.RequestClose(exe, r.forceClose); }, Progress);
-                    Progress("restarted");
-                    message = "Antigravity 已重启，请在账号菜单核对登录身份。";
-                    switchStatus = new { phase = "restarted", message = message, identityVerified = false };
+                    AntigravityApp.RequestClose(exe, r.forceClose, includeClients: wslStore == null);
+                    engine.Switch(r.id, delegate { AntigravityApp.Launch(exe, distro); },
+                        delegate { AntigravityApp.RequestClose(exe, r.forceClose, includeClients: wslStore == null); }, Progress);
                     break;
                 case "restore":
                     var backup = vault.Pending ? null : vault.Backups().FirstOrDefault(b => b.Id == r.id);
                     if (!vault.Pending && backup == null) throw new InvalidOperationException("找不到所选备份，请刷新。");
                     // Recovery must remain possible even after Antigravity is uninstalled.
-                    AntigravityApp.RequireIdle(exe);
                     if (vault.Pending) engine.RecoverPending(); else engine.Restore(backup);
-                    message = "原登录凭据已恢复。可点击打开 Antigravity 核对身份。";
+                    message = "已恢复 " + runtimeLabel + " 的登录凭据。可点击打开 Antigravity 核对身份。";
                     break;
                 default: throw new InvalidOperationException("不支持的操作。");
             }
             string warning = "";
             AccountIdentity current = null;
-            try { current = engine.Current(); } catch (Exception) { warning = "当前登录不可识别，请在 Antigravity 重新登录；仍可恢复历史备份。"; }
+            try { current = engine.Current(); }
+            catch (InvalidOperationException error) { warning = error.Message; }
+            catch (IOException error) { warning = error.Message; }
+            if (requestedIdentity != null)
+            {
+                string phase = RestartPhase(requestedIdentity, current);
+                message = phase == "restarted"
+                    ? "已在 " + runtimeLabel + " 模式重启。本机凭据与目标账号一致，请在 Antigravity 账号菜单确认实际登录。"
+                    : "Antigravity 已重启，但未确认目标账号已生效。请在 Antigravity 内退出当前账号，并通过 Google 官方登录选择目标账号；不要反复自动切换。";
+                switchStatus = new { phase = phase, message = message, identityVerified = false };
+            }
             bool installed = false;
             try { AntigravityApp.Validate(exe); installed = true; } catch { }
             return new {
-                supported = true, installed = installed, executable = exe, version = AntigravityApp.Version(exe),
+                supported = true, installed = installed, executable = exe, version = AntigravityApp.Version(exe), runtime = runtime,
+                runtimes = new[] { new { id = "windows", label = "Windows" } }
+                    .Concat(distributions.Select(entry => new { id = entry.Key, label = "WSL · " + entry.Value })).ToArray(),
                 pending = vault.Pending, warning = warning, message = message, switchStatus = switchStatus,
                 current = current == null ? null : current.Email,
                 accounts = vault.Profiles().Select(p => new { id = p.Id, name = p.Name, email = p.Identity.Email,
                     current = current != null && current.Key == p.Identity.Key, savedAt = p.SavedUtc.ToString("o") }).ToArray(),
                 backups = vault.Backups().Select(b => new { id = b.Id, reason = b.Reason, createdAt = b.CreatedUtc.ToString("o") }).ToArray()
             };
+        }
+        internal static string RestartPhase(string requestedIdentity, AccountIdentity current)
+        {
+            return current != null && current.Key == requestedIdentity ? "restarted" : "identity_unconfirmed";
         }
         private static void Progress(string phase)
         {

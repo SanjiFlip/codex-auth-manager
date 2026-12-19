@@ -10,8 +10,9 @@ test('bridge rejects unknown actions and unsafe parameter types before spawning'
 
 test('bridge streams switch progress and forwards only explicit force confirmation',async()=>{
   const f=fixture(),events=[],execute=createAntigravity({platform:'win32',spawnProcess:f.spawnProcess,report:event=>events.push(event)});
-  const pending=execute({action:'switch',id:'test',forceClose:true});
+  const pending=execute({action:'switch',id:'test',forceClose:true,runtime:'test-wsl'});
   assert.equal(f.input.forceClose,true);
+  assert.equal(f.input.runtime,'test-wsl');
   f.progress({event:'progress',phase:'closing',message:'正在退出'});
   f.finish({ok:true,data:{pending:false}});
   assert.deepEqual(await pending,{pending:false});
@@ -29,6 +30,7 @@ test('bridge rejects unsuccessful exit even when stdout claims success',async()=
 test('bridge rejects malformed force option before launching',async()=>{
   const execute=createAntigravity({platform:'win32',spawnProcess(){throw Error('must not launch')}});
   await assert.rejects(execute({action:'switch',forceClose:'true'}),/无效/);
+  await assert.rejects(execute({action:'switch',runtime:true}),/无效/);
 });
 
 test('bridge stops a timed out component and releases busy only after exit',async()=>{

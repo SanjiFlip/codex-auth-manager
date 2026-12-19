@@ -1,0 +1,33 @@
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; padding:8px; font:14px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif; color:var(--ink); user-select:none }
+main { height:calc(100vh - 16px); display:flex; flex-direction:column; padding:10px; background:var(--panel); border:1px solid var(--line); border-radius:18px; box-shadow:0 3px 9px #06112630; overflow:auto; scrollbar-width:thin }
+header { display:flex; gap:10px; align-items:center; padding:15px 10px; background:url("assets/streams.svg") right top / 60% 100% no-repeat,var(--quota-gradient); border-radius:12px; color:white; margin-bottom:8px }
+header div { min-width:0; flex:1 }
+strong,small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+small { color:var(--quota-copy); font-size:12px; margin-top:3px }
+nav,section { display:flex; flex-direction:column; min-height:0; flex:1; overflow:auto; scrollbar-width:thin }
+button { display:flex; width:100%; align-items:center; gap:13px; padding:0 13px; min-height:41px; background:none; color:inherit; font:inherit; cursor:pointer; border:0; border-radius:9px; flex-shrink:0 }
+nav button { flex:1 }
+body:not(.keyboard) button:focus { outline:none }
+button:hover,body.keyboard button:focus-visible { color:var(--accent); background:var(--selected); outline:none }
+body.keyboard button:focus-visible { box-shadow:inset 0 0 0 2px var(--accent) }
+button:disabled { cursor:default; opacity:.6 }
+header button { padding:6px; min-height:30px; width:auto }
+svg { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+hr { width:calc(100% - 20px); border:0; border-top:1px solid var(--line); margin:6px auto }
+.tail { margin-left:auto; font-size:13px; color:var(--muted) }
+i { width:32px; border-radius:18px; padding:3px; background:var(--muted) }
+i::before { content:""; display:block; width:14px; height:14px; border-radius:50%; background:white }
+[aria-checked=true] i { background:#2263dc }
+[aria-checked=true] i::before { transform:translateX(12px) }
+[data-act=quit]:hover { color:#c94347 }
+[data-act=accept] { background:#2263dc; color:white }
+#options { overflow:auto; scrollbar-width:thin }
+#options button { min-height:58px; justify-content:space-between; text-align:left }
+#options span { min-width:0 }
+#options small,p,[data-act=back] { color:var(--muted) }
+#confirm { padding:12px; overflow:auto }
+#confirm button { justify-content:center; margin-top:8px }
+h2 { font-size:17px; overflow-wrap:anywhere; max-height:90px; overflow:auto }
+#feedback { padding:8px; font-size:13px; color:var(--ink); background:var(--soft); border-radius:8px; overflow-wrap:anywhere; overflow:auto; max-height:105px; flex:none }

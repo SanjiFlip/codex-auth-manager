@@ -23,6 +23,25 @@ app.whenReady().then(async () => {
   await evaluate("state.accounts[0].planType='pro';render()");
   const redraw = await evaluate(`(async()=>{const before=document.querySelector('.account-card');await refreshLive();return before===document.querySelector('.account-card')})()`);
   assert.equal(redraw,true,'unchanged live data should preserve DOM');
+  await screenshot('accounts');
+  await click('#rail-toggle');
+  assert.ok(await evaluate('document.querySelector(".sidebar").clientWidth<80'));
+  await click('#privacy-toggle');
+  assert.ok(await evaluate('getComputedStyle(document.querySelector(".email")).filter.includes("blur")'));
+  await screenshot('accounts-private',win);
+  await click('#privacy-toggle');await click('#rail-toggle');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true}))");
+  assert.ok(await evaluate('document.activeElement.id==="search"'));
+  await evaluate("document.querySelector('#search').value='absent-123';document.querySelector('#search').dispatchEvent(new Event('input'))");
+  await click('[data-action=clear-filter]');
+  assert.equal(await evaluate('document.querySelectorAll(".account-card").length'),4);
+  await click('[data-action=add]');await screenshot('add-account');
+  await click('#modal .close-btn');
+  await click('[data-action=edit][data-id=a]');await screenshot('manage-account');
+  await click('[data-action=delete]');await screenshot('remove-confirm');
+  await click('#modal .close-btn');assert.equal(await evaluate('state.accounts.length'),4);
+  await evaluate('window.previousState=state;state={...state,accounts:[],current:null};render()');
+  await screenshot('accounts-empty');await evaluate('state=window.previousState;render()');
   await evaluate(`const searchBox=document.querySelector('#search');searchBox.value='studio';searchBox.dispatchEvent(new Event('input',{bubbles:true}));`);
   assert.equal(await evaluate('document.querySelectorAll(".account-card").length'),1);
   await evaluate(`search='';render()`);
@@ -36,12 +55,13 @@ app.whenReady().then(async () => {
   await evaluate(`closeModal();act('add');document.querySelector('#modal').dispatchEvent(new Event('cancel',{cancelable:true}))`);
   assert.equal(await evaluate('document.querySelector("#modal").open&&document.querySelector("#modal-title").textContent'),'管理账号','pending action must retain its own dialog');
   await evaluate('window.finishRename();void 0');await until('!busy&&!document.querySelector("#modal").open','rename finished');await evaluate('api.updateAccount=window.originalUpdateAccount;void 0');
+  await evaluate(`api.updateAccount('a',{displayName:'日常工作'}).then(refresh)`);
   await click('[data-page="settings"]');
   await evaluate(`window.originalUpdateSettings=api.updateSettings;api.updateSettings=async()=>{throw Error('Synthetic settings failure')};document.querySelector('#autostart').click()`);await until('!busy','failed setting recovered');
   assert.equal(await evaluate('document.querySelector("#autostart").checked'),false,'failed autostart save restores persisted state');
   await evaluate('api.updateSettings=window.originalUpdateSettings;void 0');
   for(const page of ['accounts','usage','quotas','distill','skills','memory','activity','diagnostics','settings']){
-    await click(`[data-page="${page}"]`); await sleep(50); await screenshot(page);
+    await click(`[data-page="${page}"]`); await sleep(50); if(page!=='accounts')await screenshot(page);
     assert.ok(await evaluate('document.querySelector("#content").scrollWidth<=document.querySelector("#content").clientWidth'),'no horizontal overflow '+page);
   }
   await click('[data-page="diagnostics"]');
@@ -131,6 +151,20 @@ app.whenReady().then(async () => {
   await click('#knowledge-dialog [data-close]');
   await evaluate(`window.designUI.render('memory',document.querySelector('#content'));`);
   await screenshot('memory-large');
+  // Check the actual minimum desktop viewport, including the narrow account layout.
+  win.setContentSize(860,620);
+  await evaluate("document.body.classList.add('desktop')");
+  for(const page of ['accounts','usage','quotas','distill','skills','memory','activity','diagnostics','settings']){
+    await click(`[data-page="${page}"]`);await sleep(70);
+    assert.ok(await evaluate(`[...document.querySelectorAll('#content,.account-card,.list-toolbar')].every(el=>el.scrollWidth<=el.clientWidth+1)`),'minimum width overflow '+page);
+    if(page==='accounts'){
+      await screenshot('accounts-minimum');
+      await click('[data-filter="reauth"]');
+      assert.equal(await evaluate('document.querySelectorAll(".account-card").length'),1);
+      await click('[data-filter="all"]');
+    }
+  }
+  await evaluate("document.body.classList.remove('desktop')");
   win.setSize(1000,820);await evaluate('document.body.classList.add("dark")');
   for(const page of ['accounts','usage','quotas','distill','skills','memory','activity','diagnostics','settings']){
     await click(`[data-page="${page}"]`);await sleep(30);
@@ -152,6 +186,25 @@ app.whenReady().then(async () => {
   const layout=await me(`(()=>{const el=document.querySelector('.meter-content');return {viewport:innerHeight,content:el.clientHeight,scroll:el.scrollHeight,children:[...el.children].map(x=>({class:x.className,height:x.getBoundingClientRect().height}))}})()`);
   assert.ok(layout.scroll<=layout.content,'Plus meter should fit: '+JSON.stringify(layout));
   await me('document.querySelector("#message").hidden=true;document.body.classList.add("dark")');await screenshot('meter-plus-dark',meter);
+  await me("document.querySelector('#account-trigger').click();document.querySelector('[data-id=b]').click()");
+  assert.ok(await me("document.querySelector('#owner').textContent.includes('创作空间')&&document.querySelector('#selected-name').textContent==='研究与探索'"),'preview must keep quota owner visible');
+  for(const width of [300,360,620]){
+    meter.setContentSize(width,560);await sleep(120);
+    const overflow=await me(`[...document.querySelectorAll('.meter-content,.meter-shell,.meter-head,.account-area,.hero,.mini-stats,footer')].filter(e=>e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1).map(e=>[e.className,e.scrollHeight,e.clientHeight])`);
+    assert.deepEqual(overflow,[],width+'px pending switch layout '+JSON.stringify(overflow));
+    await screenshot('meter-pending-'+width,meter);
+  }
+  meter.setContentSize(300,560);
+  await me(`document.querySelector('#switch-btn').click();document.querySelector('#cancel-switch').click();
+    state.accounts[2].quotaSnapshot.session.usedPercent=100;
+    state.accounts[2].displayName='长账号名称'.repeat(20);
+    state.accounts[1].planType='enterprise_cbp_usage_based';
+    render();document.querySelector('#account-trigger').click()`);
+  assert.equal(await me('document.querySelector("#session").textContent'),'0%');
+  assert.ok(await me('document.querySelector("#account-menu").getBoundingClientRect().bottom<innerHeight'));
+  await me("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+  assert.ok(await me('document.querySelector("#account-menu").hidden'));
+  await screenshot('meter-low',meter);
   const partialPreload=path.join(temp,'partial-meter-preload.cjs');
   fs.writeFileSync(partialPreload,`const {contextBridge}=require('electron');contextBridge.exposeInMainWorld('codexAuth',{getState:async()=>({settings:{},accounts:[{id:'synthetic-partial',displayName:'统计失败仍更新身份',isActive:true,planType:'plus'}]}),getStatistics:async()=>{throw Error('Synthetic meter statistics failure')},refreshLocalData:async()=>{},getWidgetTopmost:async()=>({pinned:true}),onStateChanged:()=>()=>{}});`);
   const partialMeter=new BrowserWindow({width:360,height:560,show:false,webPreferences:{preload:partialPreload,sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});
@@ -160,6 +213,6 @@ app.whenReady().then(async () => {
   assert.equal(await partialMeter.webContents.executeJavaScript('document.querySelector("#selected-name").textContent'),'统计失败仍更新身份','meter statistics failure must not block identity refresh');
   partialMeter.destroy();
   assert.deepEqual(errors,[]);
-  const report={checks:'9 pages at 1400x940 and 1000x820; long account identity; Pro/Plus meter at 360x560; search, pagination, selection, keyboard focus, unchanged refresh, partial refresh failures, pending dialogs and failed saves',messageNodes:24,totalMessages:500,memoryCards:24,totalItems:250,projectNodes:2,initialSessionsPerProject:5,totalSessions:150,unchangedRefreshPreservesDOM:redraw};
+  const report={checks:'9 pages at 1400x940, 860x620 and 1000x820; long account identity; Pro/Plus meter including pending target at 300/360/620 x 560; search, pagination, selection, keyboard focus, unchanged refresh, partial refresh failures, pending dialogs and failed saves',messageNodes:24,totalMessages:500,memoryCards:24,totalItems:250,projectNodes:2,initialSessionsPerProject:5,totalSessions:150,unchangedRefreshPreservesDOM:redraw};
   fs.writeFileSync(path.join(root,'report.json'),JSON.stringify(report,null,2));console.log('DESIGN PASS '+JSON.stringify(report));app.exit(0);
 }).catch(error=>{console.error('DESIGN FAIL',error.stack);app.exit(1)});

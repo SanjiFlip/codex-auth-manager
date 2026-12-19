@@ -167,6 +167,7 @@ const officialLogin = createLogin({
 let mainWindow;
 let widgetWindow;
 let tray;
+let trayPanel;
 let isQuitting = false;
 let widgetAlwaysOnTop = false;
 let widgetManualSize = false;
@@ -1852,6 +1853,10 @@ function broadcastStateChanged(payload = { scope: "accounts" }) {
 
 async function rebuildTrayMenu() {
   if (!tray) return;
+  if (trayPanel) {
+    trayPanel.refresh();
+    return;
+  }
   let snapshot = null;
   try {
     snapshot = await currentState();
@@ -1913,6 +1918,25 @@ function createTray() {
   tray = new Tray(trayIcon());
   tray.setToolTip(APP_NAME);
   tray.on("click", () => toggleWidgetWindow());
+  if (isWindows) {
+    trayPanel = require("./tray-panel").createTrayPanel({
+      currentState, showMainWindow, toggleWidgetWindow, updateSettings,
+      widgetVisible: () => Boolean(widgetWindow && !widgetWindow.isDestroyed() && widgetWindow.isVisible()),
+      restart: restartCodexAppQueued, switchAccount, broadcastStateChanged,
+    });
+    tray.on("right-click", async () => {
+      if (!trayPanel) return;
+      try {
+        await trayPanel.open();
+      } catch {
+        // Keep native commands reachable if Chromium cannot load the panel.
+        trayPanel?.dispose();
+        trayPanel = null;
+        await rebuildTrayMenu();
+        tray.popUpContextMenu();
+      }
+    });
+  }
   rebuildTrayMenu().catch(() => {});
 }
 
@@ -3972,7 +3996,7 @@ function createWindow() {
     icon: appIconPath(),
     backgroundColor: "#f5f6f8",
     titleBarStyle: "hidden",
-    ...(isWindows ? {titleBarOverlay: { color: "#f5f5f7", symbolColor: "#6e6e73", height: 38 }} : {trafficLightPosition: {x: 16, y: 14}}),
+    ...(isWindows ? {titleBarOverlay: { color: "#f4f7fb", symbolColor: "#6e6e73", height: 38 }} : {trafficLightPosition: {x: 16, y: 14}}),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -4614,7 +4638,7 @@ function registerIpc() {
   ipcMain.handle('window:set-theme', (event, dark) => {
     const win=BrowserWindow.fromWebContents(event.sender);
     if(isMac)nativeTheme.themeSource=dark===true?"dark":"light";
-    if(isWindows&&win===mainWindow&&!win.isDestroyed())win.setTitleBarOverlay({color:dark===true?'#1c1c1e':'#f5f5f7',symbolColor:dark===true?'#aeaeb6':'#6e6e73',height:38});
+    if(isWindows&&win===mainWindow&&!win.isDestroyed())win.setTitleBarOverlay({color:dark===true?'#101827':'#f4f7fb',symbolColor:dark===true?'#aeaeb6':'#6e6e73',height:38});
     return {ok:true};
   });
   ipcMain.handle('statistics:get', recentStatistics);
