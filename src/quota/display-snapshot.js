@@ -2,7 +2,7 @@
 const time=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;
 const {selectWindow}=require('./select-window');
 const accountBucket=snapshot=>snapshot&&[snapshot,...(snapshot.additional||[])].find(bucket=>bucket&&(bucket.limitId||'codex')==='codex')||null;
-function displaySnapshot(official,local){
+function displaySnapshot(official,local,now){
   official=accountBucket(official);
   local=accountBucket(local);
   if(!official&&!local)return null;
@@ -21,7 +21,14 @@ function displaySnapshot(official,local){
         result[key].resetsAt=window.resetsAt>=0&&Number.isFinite(date.getTime())?date.toISOString():null;
       }
       const stamp=fromLocal?bt:at;
-      if(stamp>=latest){latest=stamp;source=fromLocal?local.source:official.source;}
+      const shown=result[key];
+      shown.source=fromLocal?local.source:official.source;
+      shown.checkedAt=window.checkedAt||(fromLocal?local.checkedAt:official.checkedAt);
+      if(shown.resetsAt && time(shown.resetsAt) && time(shown.resetsAt)<=now){
+        shown.usedPercent=null;
+        shown.expired=true;
+      }
+      if(stamp>=latest){latest=stamp;source=shown.source;}
     }
   }
   const reset=local?.resetCredits;

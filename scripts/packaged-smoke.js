@@ -6,7 +6,8 @@ const home=path.join(temp,'codex');fs.mkdirSync(home);
 const jwt=v=>'eyJhbGciOiJub25lIn0.'+Buffer.from(JSON.stringify(v)).toString('base64url')+'.synthetic';
 const auth=JSON.stringify({auth_mode:'chatgpt',tokens:{access_token:jwt({sub:'test',exp:2000000000,'https://api.openai.com/auth':{chatgpt_account_id:'packaged-test',chatgpt_plan_type:'prolite'}}),id_token:jwt({email:'test@example.invalid',sub:'test'}),refresh_token:'SYNTHETIC-PACKAGED-TEST'},last_refresh:new Date().toISOString()});
 fs.writeFileSync(path.join(home,'auth.json'),auth);fs.writeFileSync(path.join(home,'config.toml'),'cli_auth_credentials_store = "file"\n');
-const exe=path.resolve('release/win-unpacked/Codex Auth Manager.exe'),port=19337;
+const unpacked=path.resolve(process.argv[2]||'release','win-unpacked');
+const exe=path.join(unpacked,'Codex Auth Manager.exe'),port=19337;
 const env={...process.env,CODEX_HOME:home,CAM_DATA_ROOT:path.join(temp,'vault')};delete env.ELECTRON_RUN_AS_NODE;
 // Compile an offline native CLI fixture and measure whether its console is visible.
 const cliRoot=path.join(temp,'cli'),pkg=path.join(cliRoot,'node_modules','@openai','codex');
@@ -73,7 +74,8 @@ async function connect(target){
     await main.eval('window.codexAuth.hideWidget()');
     await sleep(11000);
     assert.equal(fs.existsSync(path.join(temp,'queried')),false,'Startup, focus and periodic local refresh must not call the CLI');
-    await main.eval('window.codexAuth.getState().then(s=>window.codexAuth.refreshOfficial(s.accounts[0].id))');
+    await main.eval('window.codexAuth.showWidget()');
+    await meter.eval('document.querySelector("#refresh-btn").click()');
     for(let i=0;i<100&&!fs.existsSync(path.join(temp,'queried'));i++)await sleep(100);
     assert.ok(fs.existsSync(path.join(temp,'queried')),'Explicit official refresh invokes isolated synthetic CLI');
     assert.equal(JSON.parse(fs.readFileSync(path.join(temp,'queried'))).consoleVisible,false,'Native quota process must have no visible console');
@@ -100,7 +102,7 @@ async function connect(target){
     assert.equal(savedIndex.accounts[0].quotaSnapshot.weekly.usedPercent,0,'fixture must reach the real local reader and persist before display arbitration');
     assert.equal(savedIndex.accounts[0].quotaSnapshot.weekly.resetsAt,quotaReset+1);
     assert.equal(fs.readFileSync(path.join(home,'auth.json'),'utf8'),auth);
-    assert.ok(fs.existsSync('release/win-unpacked/resources/app.asar.unpacked/src/windows-codex.ps1'));
+    assert.ok(fs.existsSync(path.join(unpacked,'resources/app.asar.unpacked/src/windows-codex.ps1')));
     console.log('PACKAGED PASS: EXE startup, isolated vault, real IPC/DPAPI, Pro Lite, shared theme, native meter, pin, missing quota, unpacked Windows helper, current auth unchanged, quota preserved after default-zero log and periodic refresh.');
   }finally{for(const socket of sockets)socket.close();if(child.exitCode===null)child.kill();}
 })().catch(e=>{console.error('PACKAGED FAIL:',e.message);process.exitCode=1});

@@ -63,7 +63,7 @@ function render(){
   $('.primary-quota').className='primary-quota'+(p!==null&&p<25?' low':'');
   $('#weekly-section').className=w!==null&&w<25?'low':'';
   $('#plan').hidden=!account;
-  $('#health').textContent=p===null?'等待快照':p===0?'已用尽':p<25?'额度较低':'可用';
+  $('#health').textContent=primary?.expired?'待刷新':p===null?'等待快照':p===0?'已用尽':p<25?'额度较低':'可用';
   $('#session-reset').textContent=stats.resetTime(primary?.resetsAt);$('#weekly-reset').textContent=stats.resetTime(q?.weekly?.resetsAt);
   const summary=stats.summarize(usage);$('#tokens').textContent=stats.compact(summary.todayTokens).replace('.0万','万');$('#sessions').textContent=stats.compact(summary.todaySessions);$('#resets').textContent=stats.compact(q?.resetCredits);
   // Follow current-account changes; preserve only a separately selected switch target.
@@ -76,10 +76,14 @@ function render(){
   }
   if(!selectableAccounts().length)closeMenu();
   updateSelection();if(!$('#account-menu').hidden){const focused=document.activeElement?.dataset?.id;renderOptions();if(focused)[...$('#account-options').children].find(el=>el.dataset.id===focused)?.focus({preventScroll:true})}
-  const checkedAt=q?.checkedAt||account?.quotaSnapshotUpdatedAt;
-  $('.freshness').className=checkedAt?'freshness ready':'freshness';
+  const checkedAt=primary?.checkedAt||q?.checkedAt||account?.quotaSnapshotUpdatedAt;
+  const source=primary?.source||q?.source;
+  const stamp=new Date(checkedAt);
+  const today=stamp.toDateString()===new Date().toDateString();
+  const formatted=checkedAt&&Number.isFinite(stamp.getTime())?stamp.toLocaleString('zh-CN',{...(today?{}:{month:'numeric',day:'numeric'}),hour:'2-digit',minute:'2-digit'}):'待更新';
+  $('.freshness').className=checkedAt&&p!==null?'freshness ready':'freshness';
   for(const id of ['tokens','sessions','resets'])$('#'+id).title=$('#'+id).textContent;
-  $('#freshness').textContent=(demo?'演示数据':q?.source==='official-app-server'?'官方快照':'本地快照')+' · '+(checkedAt?new Date(checkedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'待更新');
+  $('#freshness').textContent=primary?.expired?'额度已到期 · 请刷新':p===null?'暂无额度快照':(demo?'演示数据':source==='official-app-server'?'官方快照':'本地快照')+' · '+formatted;
 }
 async function load(){
   if(busy||loading){loadPending=true;return}loading=true;const epoch=loadEpoch;
@@ -113,15 +117,26 @@ $('#theme-btn').onclick=()=>{
 };
 $('#pin-btn').onclick=async()=>{const next=$('#pin-btn').getAttribute('aria-pressed')!=='true';try{if(!demo)await api.setWidgetTopmost(next);$('#pin-btn').setAttribute('aria-pressed',String(next));$('#pin-btn').classList.toggle('active',next)}catch(e){notify(e.message)}};
 $('#refresh-btn').onclick=async()=>{
-  if(busy)return;setBusy(true);notify('正在更新本地额度与用量…');
+  if(busy)return;
+  if(demo){notify('演示模式不查询真实账号');return}
+  setBusy(true);notify('正在同步当前账号官方额度…');
   try{
-    if(!demo)await api.refreshLocalData();
-    const results=await Promise.allSettled([demo?state:api.getState(),demo?usage:api.getStatistics()]);
-    if(results[0].status==='fulfilled')state=results[0].value;
-    if(results[1].status==='fulfilled')usage=results[1].value;
-    render();const failed=results.find(r=>r.status==='rejected');
-    notify(failed?'部分更新失败：'+failed.reason.message:demo?'演示模式不查询真实账号':'已更新');
-  }catch(e){notify('本地更新失败：'+e.message)}finally{finishBusy()}
+    state=await api.getState();
+    const active=currentAccount();
+    render();
+    if(!active||active.isUnsaved){notify(active?'请先在主界面保存当前账号':'请先登录 Codex');return}
+    const [official,local]=await Promise.allSettled([api.refreshOfficial(active.id),api.refreshLocalData()]);
+    const [latest,statistics]=await Promise.allSettled([api.getState(),api.getStatistics()]);
+    if(latest.status==='fulfilled')state=latest.value;
+    else if(official.status==='fulfilled')state=official.value;
+    if(statistics.status==='fulfilled')usage=statistics.value;
+    render();
+    if(currentAccount()?.id!==active.id)notify('当前账号已变化，请重新同步');
+    else if(official.status==='rejected')notify('官方同步失败：'+official.reason.message);
+    else if(latest.status==='rejected')notify('读取最新状态失败，请重试');
+    else if(local.status==='rejected'||statistics.status==='rejected')notify('官方查询完成，本地用量更新失败');
+    else notify('已查询当前账号官方额度');
+  }catch(e){notify('刷新失败：'+e.message)}finally{finishBusy()}
 };
 let pendingForce=false;
 function confirmSwitch(id,force=false){

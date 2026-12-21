@@ -994,7 +994,7 @@ function normalizePublicQuotaSnapshot(snapshot) {
 }
 
 function normalizePublicAccount(account, activeId, currentIdentityKey) {
-  const quotaSnapshot=displaySnapshot(account.officialQuotaSnapshot,normalizePublicQuotaSnapshot(account.quotaSnapshot));
+  const quotaSnapshot=displaySnapshot(account.officialQuotaSnapshot,normalizePublicQuotaSnapshot(account.quotaSnapshot),Date.now());
   const key = identityKey(account.identity ?? {});
   const expiresAtMs = new Date(account.accessTokenExpiresAt ?? "").getTime();
   const accessTokenExpired = Number.isFinite(expiresAtMs)

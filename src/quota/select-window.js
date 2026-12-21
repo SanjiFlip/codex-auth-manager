@@ -9,6 +9,12 @@ function selectWindow(previous, next, previousAt, nextAt) {
   if (!next) return previous;
   if (time(next.checkedAt || nextAt) < time(previous.checkedAt || previousAt)) return previous;
   if (measured(previous) && !measured(next)) return previous;
+  // Concurrent sessions may replay a lower, nonzero sample for the same period.
+  // Unix reset times in successive Codex events can differ by a second.
+  if (measured(previous) && measured(next) && next.usedPercent < previous.usedPercent) {
+    const before = resetTime(previous.resetsAt), after = resetTime(next.resetsAt);
+    if (before && after && Math.abs(after - before) <= 1000 && time(next.checkedAt || nextAt) < before) return previous;
+  }
   if (previous.usedPercent > 0 && next.usedPercent === 0) {
     const before = resetTime(previous.resetsAt), after = resetTime(next.resetsAt);
     const observedAt = time(next.checkedAt || nextAt);

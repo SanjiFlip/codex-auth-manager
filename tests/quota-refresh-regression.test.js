@@ -142,3 +142,32 @@ test('old model caches are filtered before resolving or persisting account quota
   assert.equal(mixed.weekly.usedPercent,48);
   assert.equal(mixed.resetCredits,null);
 });
+
+test('late lower samples cannot inflate remaining quota in the same period',()=>{
+  for(const offset of [-1,0,1]){
+    const replay=local(12,reset+offset);
+    const result=displaySnapshot(official(),replay,Date.parse(after));
+    assert.equal(remaining(result.weekly),59);
+    assert.equal(result.weekly.source,'official-app-server');
+    assert.equal(result.weekly.checkedAt,before);
+    const measured=local(41,reset,'codex',before);
+    for(const pair of [[measured,replay],[replay,measured]])assert.equal(combineBuckets(pair).weekly.usedPercent,41);
+  }
+  const corrected={...official(),checkedAt:after,weekly:{usedPercent:11}};
+  assert.equal(remaining(displaySnapshot(corrected,local(41,reset,'codex',before)).weekly),89);
+});
+
+test('expired windows independently become unknown, and new periods accept lower usage',()=>{
+  const input=official();
+  input.session={usedPercent:80,resetsAt:after};
+  const result=displaySnapshot(input,local(56),Date.parse(after));
+  assert.equal(remaining(result.session),null);
+  assert.equal(result.session.expired,true);
+  assert.equal(result.session.source,'official-app-server');
+  assert.equal(result.weekly.source,'local');
+  assert.equal(remaining(result.weekly),44);
+  assert.equal(input.session.usedPercent,80);
+  assert.equal(remaining(displaySnapshot(null,local(56),reset*1000).weekly),null);
+  const next=local(2,reset+604800,'codex',new Date(reset*1000+1000).toISOString());
+  assert.equal(remaining(displaySnapshot(input,next,reset*1000+1000).weekly),98);
+});

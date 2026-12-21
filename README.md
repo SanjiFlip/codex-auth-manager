@@ -1,7 +1,7 @@
 # Codex Auth Manager
 
 [![构建检查](https://github.com/SanjiFlip/codex-auth-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/SanjiFlip/codex-auth-manager/actions/workflows/ci.yml)
-[![版本 v0.8.0](https://img.shields.io/badge/version-0.8.0-blue)](https://github.com/SanjiFlip/codex-auth-manager/releases/tag/v0.8.0)
+[![版本 v0.8.1](https://img.shields.io/badge/version-0.8.1-blue)](https://github.com/SanjiFlip/codex-auth-manager/releases/tag/v0.8.1)
 [![许可证 MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 在 Windows 和 macOS 上管理多个 Codex 登录，查看每个账号的剩余额度，按需切换并重启 Codex。Windows 版还可分开管理 Antigravity 的本机和 WSL 登录。
@@ -14,15 +14,15 @@
 
 ## 下载安装包
 
-当前版本：**v0.8.0 预览版**。请按操作系统和处理器选择安装包。
+**v0.8.1 预览版** 修复了悬浮窗额度刷新问题。点击右上角的刷新按钮即可同步当前账号的官方额度。已过期的额度显示为「—」。[查看更新日志](CHANGELOG.md)
 
 | 平台 | 系统要求 | 安装包 |
 | --- | --- | --- |
-| Windows x64 | Windows 10 / 11 | [EXE 安装程序](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.0/Codex-Auth-Manager-Setup-0.8.0-x64.exe) |
-| macOS Apple Silicon | macOS 14+，M 系列芯片 | [DMG](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.0/Codex-Auth-Manager-0.8.0-arm64.dmg) · [ZIP](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.0/Codex-Auth-Manager-0.8.0-arm64.zip) |
-| macOS Intel | macOS 14+，Intel 芯片 | [DMG](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.0/Codex-Auth-Manager-0.8.0-x64.dmg) · [ZIP](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.0/Codex-Auth-Manager-0.8.0-x64.zip) |
+| Windows x64 | Windows 10 / 11 | [EXE 安装程序](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.1/Codex-Auth-Manager-Setup-0.8.1-x64.exe) |
+| macOS Apple Silicon | macOS 14+，M 系列芯片 | [DMG](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.1/Codex-Auth-Manager-0.8.1-arm64.dmg) · [ZIP](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.1/Codex-Auth-Manager-0.8.1-arm64.zip) |
+| macOS Intel | macOS 14+，Intel 芯片 | [DMG](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.1/Codex-Auth-Manager-0.8.1-x64.dmg) · [ZIP](https://github.com/SanjiFlip/codex-auth-manager/releases/download/v0.8.1/Codex-Auth-Manager-0.8.1-x64.zip) |
 
-[发布说明](https://github.com/SanjiFlip/codex-auth-manager/releases/tag/v0.8.0) · [所有版本](https://github.com/SanjiFlip/codex-auth-manager/releases)
+[发布说明](https://github.com/SanjiFlip/codex-auth-manager/releases/tag/v0.8.1) · [所有版本](https://github.com/SanjiFlip/codex-auth-manager/releases)
 
 Windows 为未签名预览版；Mac 仅作本机 ad-hoc 签名，未进行 Apple Developer ID 签名和公证。Mac 下载后把应用拖到 Applications；若被 Gatekeeper 拦截，请在确认下载来源后使用系统「隐私与安全性」中的打开选项，不要关闭系统安全保护。
 
@@ -49,6 +49,7 @@ Windows 为未签名预览版；Mac 仅作本机 ad-hoc 签名，未进行 Apple
 | ![周剩余额度和恢复时间](docs/images/meter-weekly.png) | ![深色悬浮窗中的五小时和每周额度](docs/images/meter-plus.png) | ![账号列表与周剩余额度](docs/images/meter-picker.png) |
 
 - **调节窗口**　拖动标题栏移动，拖动边缘调整大小。移到屏幕左右边缘后可点「收起」，将鼠标移回边缘展开。图钉按钮控制置顶。
+- **刷新额度**　点击悬浮窗右上角的刷新按钮，查询当前已保存账号的官方额度并更新本机用量。悬浮窗可见时，每 10 秒读取一次本地记录，数据可能略有延迟。底部标明主额度的来源和采样时间。
 - **区分统计范围**　额度与可用重置次数属于当前账号。今日 Tokens 和会话数统计本机所有账号。「—」表示没有可用数据，和 0% 不同。
 - **管理后台运行**　关闭主窗口会隐藏窗口。如需完全退出，请使用 Windows 托盘或 macOS 菜单栏中的退出命令。
 
@@ -134,7 +135,7 @@ npm start
 - 演示：`npm run demo`，使用独立演示数据，没有真实账号 IPC。
 - Windows 构建：`npm run dist`，输出到 `release/`。
 - macOS 构建：在 Mac 上运行 `npm run dist:mac`，生成 arm64 / x64 的 DMG 与 ZIP。
-- 安装：构建后运行 `release/Codex Auth Manager Setup 0.8.0.exe`；更新时先退出旧版管理工具，再选择原安装目录。
+- 安装：构建后运行 `release/Codex Auth Manager Setup 0.8.1.exe`；更新时先退出旧版管理工具，再选择原安装目录。
 - 免安装：构建后使用 `release/win-unpacked/` 整个目录，不能只复制 EXE。
 
 Git 源码目录不包含构建产物，安装包通过本仓库 Releases 提供。
